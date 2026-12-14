@@ -5,13 +5,36 @@ on:
     - cron: "0 14 */3 * *"   # every 3 days at 14:00 UTC
   workflow_dispatch:          # lets you run it manually from the Actions tab
 
+permissions:
+  contents: write
+
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Query Supabase
         run: |
           curl --fail --silent --show-error \
             "https://ghnkxpsddhmluyoaqtsx.supabase.co/rest/v1/barbers?select=id&limit=1" \
             -H "apikey: sb_publishable_zUuj6Jd_CYfjbg2nt_K-VA_mNRGYoVL" \
             -H "Authorization: Bearer sb_publishable_zUuj6Jd_CYfjbg2nt_K-VA_mNRGYoVL"
+
+      - name: Keep workflow active (commit if >45 days since last commit)
+        run: |
+          LAST_COMMIT_TS=$(git log -1 --format=%ct)
+          NOW_TS=$(date +%s)
+          DAYS_SINCE=$(( (NOW_TS - LAST_COMMIT_TS) / 86400 ))
+
+          if [ "$DAYS_SINCE" -ge 45 ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            date -u > .keepalive
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .keepalive
+            git commit -m "chore: keep workflow active [skip ci]"
+            git push
+          else
+            echo "Last commit was $DAYS_SINCE days ago. Skipping keep-alive commit."
+          fi
